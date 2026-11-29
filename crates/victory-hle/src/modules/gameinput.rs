@@ -188,9 +188,8 @@ fn mouse_invert_y() -> bool {
 
 /// Exponentially smoothed mouse-delta to right-stick velocity converter.
 ///
-/// The poll loop runs at 125 Hz (8 ms) while 3D gameplay may render at low
-/// framerates (~5 FPS). A 45 ms half-life keeps flicks alive long enough for
-/// the next rendered frame to sample them while settling cleanly to zero.
+/// The poll loop runs at 125 Hz (8 ms). A 15 ms half-life retains brief
+/// flicks across polls while reducing residual motion and reversal latency.
 #[cfg(any(windows, test))]
 #[derive(Default)]
 struct MouseLook {
@@ -201,7 +200,7 @@ struct MouseLook {
 #[cfg(any(windows, test))]
 impl MouseLook {
     const BASE_SENS: f32 = 0.022;
-    const HALF_LIFE_SECS: f32 = 0.045;
+    const HALF_LIFE_SECS: f32 = 0.015;
     const DEADZONE: f32 = 0.015;
 
     fn reset(&mut self) {

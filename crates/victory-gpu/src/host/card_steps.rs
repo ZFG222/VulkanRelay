@@ -864,6 +864,20 @@ pub(super) mod gate {
         writers.iter().any(|w| fills.iter().any(|&(_, src, len)| meet((w.from, w.to), (src, src + len))))
     }
 
+    /// Test the same ranges as `writers` without allocating a writer vector
+    /// or cloning shadows while holding the submission line lock.
+    fn flight_in_the_way(flight: &Flight, fills: &[Fill]) -> bool {
+        let overlaps = |from, to| fills.iter().any(|&(_, src, len)| meet((from, to), (src, src + len)));
+        flight.back.iter().any(|(_, ranges)| ranges.iter().any(|&(from, to)| overlaps(from, to)))
+            || flight.order.iter().any(|&i| {
+                flight.lists[i].host().deferred().backs.iter().any(|&(_, at, [row, rows, pitch])| {
+                    overlaps(at, at + rows.saturating_sub(1) * pitch + row)
+                })
+            })
+            || flight.texture_back_ranges.iter().any(|&(from, to)| overlaps(from, to))
+            || flight.own.iter().any(|own| own.copied.iter().any(|&(_, from, to)| overlaps(from, to)))
+    }
+
     /// The gate for a submission about to be sent with `fills`: the fence
     /// and the value the queue is to wait for in front of its lists. Under
     /// the submission lock, before the submission is in the line. `None`:
@@ -874,7 +888,7 @@ pub(super) mod gate {
             let mut after = 0;
             for item in &line.line {
                 if let Late::Run(flight) = item
-                    && in_the_way(&writers(std::slice::from_ref(item)), &fills)
+                    && flight_in_the_way(flight, &fills)
                 {
                     after = after.max(flight.number);
                 }

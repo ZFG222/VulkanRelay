@@ -3505,7 +3505,6 @@ fn open_given(g: &Guards, start: usize, end: usize, given: Option<&[usize]>) -> 
 
 /// Gives write access back to `blocks`, guarded ones.
 fn unguard(g: &Guards, blocks: &[usize]) {
-    use windows_sys::Win32::System::Memory::{PAGE_READONLY, PAGE_READWRITE, VirtualProtect};
     #[cfg(feature = "diagnostics")]
     let started = std::time::Instant::now();
     // All of them before the first can be written: a write through one is a
@@ -3515,23 +3514,53 @@ fn unguard(g: &Guards, blocks: &[usize]) {
         g.clean.remove(block);
         PUBLISHED.clear(block);
     }
-    for &block in blocks {
-        let mut old = 0;
-        // SAFETY: a block we made read-only.
-        unsafe {
-            if VirtualProtect((block * BLOCK) as *const _, BLOCK, PAGE_READWRITE, &mut old) != 0
-                && !matches!(old, PAGE_READONLY | PAGE_READWRITE)
-            {
-                // Not what we left there: the address is other memory's
-                // (code's, say), which keeps its protection.
-                VirtualProtect((block * BLOCK) as *const _, BLOCK, old, &mut old);
-            }
-        }
-        PROTECTED.clear(block);
+    for run in blocks.chunk_by(|a, b| a.checked_add(1) == Some(*b)) {
+        unguard_run(run);
     }
     #[cfg(feature = "diagnostics")]
     if !blocks.is_empty() {
         tally(8, started.elapsed().as_nanos() as u64);
+    }
+}
+
+/// Reopen consecutive claimed blocks. Only batch inside one queried,
+/// committed, uniformly read-only/read-write region; never across views,
+/// holes, or a protection boundary. The caller invalidates every alias first.
+fn unguard_run(mut blocks: &[usize]) {
+    use windows_sys::Win32::System::Memory::{
+        MEM_COMMIT, MEMORY_BASIC_INFORMATION, PAGE_READONLY, PAGE_READWRITE,
+        VirtualProtect, VirtualQuery,
+    };
+    while let Some(&block) = blocks.first() {
+        let at = block * BLOCK;
+        let mut count = 1;
+        if blocks.len() > 1 {
+            // SAFETY: a valid output structure; the guards lock prevents remapping.
+            let mut info: MEMORY_BASIC_INFORMATION = unsafe { std::mem::zeroed() };
+            let queried = unsafe { VirtualQuery(at as *const _, &mut info, size_of_val(&info)) };
+            if queried != 0 && info.State == MEM_COMMIT && matches!(info.Protect, PAGE_READONLY | PAGE_READWRITE) {
+                let end = (info.BaseAddress as usize).saturating_add(info.RegionSize);
+                count = ((end.saturating_sub(at)) / BLOCK).min(blocks.len()).max(1);
+            }
+        }
+        let mut old = 0;
+        // SAFETY: claimed guarded blocks, in one uniform region for a batch.
+        let done = unsafe { VirtualProtect(at as *const _, count * BLOCK, PAGE_READWRITE, &mut old) } != 0;
+        if !done && count > 1 {
+            // Preserve the per-block fallback if a region-wide change fails.
+            for one in &blocks[..count] {
+                unguard_run(std::slice::from_ref(one));
+            }
+        } else {
+            if done && !matches!(old, PAGE_READONLY | PAGE_READWRITE) {
+                // SAFETY: restore memory whose protection was not ours.
+                unsafe { VirtualProtect(at as *const _, count * BLOCK, old, &mut old) };
+            }
+            for &opened in &blocks[..count] {
+                PROTECTED.clear(opened);
+            }
+        }
+        blocks = &blocks[count..];
     }
 }
 

@@ -8,9 +8,10 @@
 [![Rust](https://img.shields.io/badge/Language-Rust-CE422B?style=flat-square&logo=rust&logoColor=white)](https://www.rust-lang.org/)
 [![AMD](https://img.shields.io/badge/Tested-RX%209070%20XT-ED1C24?style=flat-square&logo=amd&logoColor=white)](#reference-system)
 [![License](https://img.shields.io/badge/License-GPL--3.0--or--later-238636?style=flat-square)](LICENSE)
+[![Frame generation](https://img.shields.io/badge/FSR%203-Frame%20Generation%20Tested-238636?style=flat-square)](#frame-generation)
 [![Status](https://img.shields.io/badge/Status-Experimental-D29922?style=flat-square)](#project-status)
 
-[Performance](#performance) · [Build](#build-and-setup) · [Controls](#camera-controls) · [Known issues](#known-issues) · [Roadmap](#roadmap) · [Credits](#credits)
+[Performance](#performance) · [Build](#build-and-setup) · [Frame generation](#frame-generation) · [Controls](#camera-controls) · [Known issues](#known-issues) · [Roadmap](#roadmap) · [Credits](#credits)
 
 </div>
 
@@ -25,14 +26,18 @@ The goal is sustained **30+ rendered FPS** in demanding scenes, without intentio
 
 ## Performance
 
+> **44 FPS with FSR 3 frame generation** — maintainer-confirmed on the reference RX 9070 XT system, November 29, 2026. Approximately 22 FPS are rendered by the game; the additional frames are interpolated.
+
 | Development stage | Observed FPS |
 | :--- | ---: |
 | Initial Linux setup | ~9 |
 | Patched Wine and subsequent tuning | ~16–21 |
 | Guard/journal and refresh optimization build | ~21–22 |
-| Latest protection-batching build | Pending gameplay validation |
+| FSR 3 frame generation enabled (latest runtime) | ~44 displayed |
 
-The initial and most recent observed runs differ in scene, cache state and configuration. The latest reported gameplay rate is approximately 2.4× the initial rate, but this is **not a controlled benchmark** or a guaranteed improvement for other machines. The tested configuration used 1920×1080 output with 0.75 internal render scale in the later runs. No claim of stable open-world 30 FPS is made.
+The frame-generation log records successful upscaling, depth and motion inputs, and three generated frames for three rendered frames (six presents). The 44 FPS figure is a maintainer observation, not a controlled benchmark or a guaranteed sustained rate.
+
+The initial and most recent observed runs differ in scene, cache state and configuration. The observed rendered gameplay rate (~22 FPS) is approximately 2.4× the initial rate, but this is **not a controlled benchmark** or a guaranteed improvement for other machines. The tested configuration used 1920×1080 output with 0.75 internal render scale in the later runs. No claim of stable open-world 30 FPS is made.
 
 ## Project status
 
@@ -43,9 +48,12 @@ The initial and most recent observed runs differ in scene, cache state and confi
 | Shared memory guards / sharded journal | Existing experimental paths enabled |
 | Parallel refresh planning | Existing experimental path enabled |
 | Refresh-accounting allocation | Removed in local source |
-| Guarded memory protection batching | Local logic tests passed; gameplay validation pending |
+| Guarded memory protection batching | Local logic tests passed; latest runtime exercised with FG, isolated speedup unmeasured |
 | Dependency-range scanning | Optimized; experimental gate remains disabled |
 | Keyboard / mouse input | IJKL camera controls restored; experimental mouse look retained |
+| FSR 3 upscaling | Successful host dispatch logged |
+| FSR 3 frame generation | Maintainer-tested; ~44 displayed FPS observed |
+| FSR 4 / ML frame generation | Not validated by this fork |
 | Native relative mouse camera | Not implemented |
 | Complete rendering correctness | Not verified |
 
@@ -99,6 +107,39 @@ The repository includes `linux/vulkanrelay-env.sh`, an optional environment pres
 
 A clean-machine installation has not yet been verified. Build success alone does not establish runtime stability.
 
+## Frame generation
+
+The reference machine successfully exercised FiveNine's upstream FidelityFX integration with the AMD FidelityFX SDK 2.4 package. The runtime reported upscaler provider 3.1.6 and proxy swap-chain provider 3.1.7. This is an existing upstream implementation, not a new frame-generation algorithm developed by VulkanRelay.
+
+### Optional FSR 3 preset
+
+First establish the working compatibility runtime described above. Obtain compatible signed DirectX 12 DLLs from the [official AMD FidelityFX SDK releases](https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK/releases). The reference installation used the `v2.4.0` source archive and its `signedbin` DX12 DLLs. Place the required authorized runtime components in a private local directory (the reference path is `~/Victory-Runtime/fidelityfx`). At minimum, the tested setup used:
+
+- `amd_fidelityfx_upscaler_dx12.dll`
+- `amd_fidelityfx_framegeneration_dx12.dll`
+
+Do not commit SDK DLLs, title files or caches to this repository. Follow the SDK's own license and distribution terms.
+
+From the VulkanRelay checkout, with the maintainer's configured runtime available:
+
+```bash
+source linux/vulkanrelay-fg-env.sh
+bash ~/Victory-Runtime/START-VICTORY.sh
+```
+
+The optional preset selects frame-generation mode 1, upscaler 7, 0.75 render scale (1440×810 internally) and 1920×1080 output. It uses `~/Victory-Runtime/fidelityfx` by default; set `VULKANRELAY_FFX_DIR` before sourcing to select another directory. A clean checkout does not provide the local launcher or install its dependencies.
+
+### Verify operation
+
+The reference runtime's log is at `~/Victory-Runtime/victory-data/view-tree-trial/victory-data/last-run.log`.
+
+```bash
+grep -Ei 'first successful host upscale|generated frames|presents since the last report' \
+  "$HOME/Victory-Runtime/victory-data/view-tree-trial/victory-data/last-run.log" | tail -20
+```
+
+Nonzero generated-frame counts establish that the generation path is active; they do not independently establish the physical display rate. The tested run also reported a resolution-patch warning despite successful 1440×810 to 1920×1080 upscaling. Interpolation can introduce artifacts and latency at low rendered frame rates. Keep real and generated FPS separate when reporting results.
+
 ## Camera controls
 
 Keyboard camera controls are restored in the latest input hotfix. The original mouse behavior is retained, including its 45 ms smoothing. Mouse look remains controller-stick emulation, not native PC mouse input.
@@ -120,6 +161,7 @@ The renderer, guard/journal and memory-protection changes are retained. The rest
 - Some rendering passes or geometry can be incorrect or unavailable.
 - Mouse look still uses analog-stick translation; native PC-style camera movement is unresolved.
 - Asset streaming and shader compilation may cause stutter.
+- Frame-generation artifacts, latency, frame pacing and compatibility across scenes remain to be characterized. FSR 4 has not been validated.
 - No reliable minimum hardware requirements, compatibility matrix or stable release are available yet.
 
 ## Roadmap
@@ -128,7 +170,9 @@ The renderer, guard/journal and memory-protection changes are retained. The rest
 - [x] Enable and test existing memory guard/journal optimization paths
 - [x] Remove unnecessary refresh-accounting allocation
 - [x] Implement guarded protection batching with local logic tests
-- [ ] Validate the latest build in representative gameplay
+- [x] Validate FSR 3 upscaling and frame-generation activation on the reference machine
+- [ ] Benchmark the latest optimizations in matched gameplay scenes
+- [ ] Evaluate FSR 4 and interpolation quality
 - [ ] Reduce CPU submission overhead while preserving synchronization
 - [ ] Validate visual correctness and improve frame pacing
 - [x] Restore original IJKL camera bindings
@@ -140,11 +184,20 @@ The renderer, guard/journal and memory-protection changes are retained. The rest
 
 Include the exact source revision, CPU, GPU, RAM, Linux distribution, kernel, Mesa/driver version, Wine and vkd3d versions, render configuration, reproduction steps and relevant diagnostic excerpts. Compare the same scenes and cache conditions where possible. Remove personal paths, credentials, proprietary content and other sensitive information before sharing logs.
 
+## Development team & contributors
+
+| Contributor | Role |
+| :--- | :--- |
+| [ZFG222](https://github.com/ZFG222) | Maintainer, development, gameplay testing and hardware validation |
+| GPT-6.2 | AI-assisted performance analysis, debugging, optimization design and documentation |
+| Astra GPT (OpenAI Codex) | AI-assisted source engineering, GPU optimization, memory synchronization and local build validation |
+
 ## Credits
 
 - VIctory and its contributors (see the immediate upstream for original project links)
 - [FiveNine/victory-proton](https://github.com/FiveNine/victory-proton), the immediate upstream
 - [avatarmanz/VIctory-7900XTX](https://github.com/avatarmanz/VIctory-7900XTX) and all credited upstream contributors
+- [AMD GPUOpen / FidelityFX SDK](https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK) and FiveNine for the upstream FidelityFX integration
 - [Wine](https://www.winehq.org/), [GE-Proton](https://github.com/GloriousEggroll/proton-ge-custom), [vkd3d-proton](https://github.com/HansKristian-Work/vkd3d-proton) and [Mesa](https://www.mesa3d.org/) developers
 
 Preserve the original upstream copyright and attribution notices. Upstream work is not claimed as original to this fork.
@@ -152,17 +205,3 @@ Preserve the original upstream copyright and attribution notices. Upstream work 
 ## License
 
 GPL-3.0-or-later, subject to the original [LICENSE](LICENSE) and applicable third-party notices. Modified source is provided under the applicable upstream license. Third-party dependencies retain their own licenses.
-
-## Development Team & Contributors
-
-| Contributor | Contributions |
-| :--- | :--- |
-| [ZFG222](https://github.com/ZFG222) | Project owner, development, gameplay testing and hardware validation |
-| GPT-6.2 | Performance analysis, debugging, optimization design and technical documentation |
-| Astra GPT (OpenAI Codex) | Source-code engineering, GPU optimization, memory synchronization, compilation and validation |
-
-### Acknowledgments
-
-VulkanRelay is developed through human-led, AI-assisted engineering, combining real-world testing with advanced performance analysis and source-level optimization.
-
-Special thanks to the original VIctory developers and FiveNine for providing the foundation upon which VulkanRelay is built. All upstream contributor attribution and licensing are preserved.

@@ -152,3 +152,17 @@ Preserve the original upstream copyright and attribution notices. Upstream work 
 ## License
 
 GPL-3.0-or-later, subject to the original [LICENSE](LICENSE) and applicable third-party notices. Modified source is provided under the applicable upstream license. Third-party dependencies retain their own licenses.
+
+## Development Team & Contributors
+
+| Contributor | Contributions |
+| :--- | :--- |
+| [ZFG222](https://github.com/ZFG222) | Project owner, development, gameplay testing and hardware validation |
+| GPT-6.2 | Performance analysis, debugging, optimization design and technical documentation |
+| Astra GPT (OpenAI Codex) | Source-code engineering, GPU optimization, memory synchronization, compilation and validation |
+
+### Acknowledgments
+
+VulkanRelay is developed through human-led, AI-assisted engineering, combining real-world testing with advanced performance analysis and source-level optimization.
+
+Special thanks to the original VIctory developers and FiveNine for providing the foundation upon which VulkanRelay is built. All upstream contributor attribution and licensing are preserved.

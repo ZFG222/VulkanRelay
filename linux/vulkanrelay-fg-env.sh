@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+
+FFX="${VULKANRELAY_FFX_DIR:-$HOME/Victory-Runtime/fidelityfx}"
+
+export VICTORY_FIDELITYFX_DIR="Z:${FFX//\//\\}"
+export VICTORY_FIDELITYFX_FRAMEGEN=1
+export VICTORY_UPSCALER=7
+export VICTORY_FFX_SCALE=0.75
+export VICTORY_RENDER_SCALE=0.75
+export VICTORY_OUTPUT=1920x1080
+export VICTORY_PANEL=1

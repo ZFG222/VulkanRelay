@@ -1,144 +1,131 @@
-# victory-proton
+<div align="center">
 
-[VIctory](https://github.com/Marvisak/VIctory), the compatibility layer that runs
-an Xbox Series title from files the user supplies, running on **Linux under
-Proton**, ray tracing included.
+# VulkanRelay
 
-Built on [avatarmanz/VIctory-7900XTX](https://github.com/avatarmanz/VIctory-7900XTX)
-(its original README: [docs/README-7900XTX-fork.md](docs/README-7900XTX-fork.md)),
-with the changes Linux needed and a much faster ray-tracing path.
+**Experimental Linux compatibility and renderer optimization fork of VIctory**
 
-Since 2026-11-27 the runtime is a faster tree tuned for Linux under Proton on
-the RX 9070 XT: the info panel (`VICTORY_PANEL=1`, F3), a launcher and S70 preset
-runs (`linux/launcher.sh`, `linux/s70.sh`), FSR 4 and frame generation with AMD's
-FidelityFX DLLs in `linux/keep/fidelityfx/`. The tree before it is on the
-`linux-proton` branch.
+[![Linux](https://img.shields.io/badge/Platform-Linux-1793D1?style=flat-square&logo=linux&logoColor=white)](https://www.kernel.org/)
+[![Rust](https://img.shields.io/badge/Language-Rust-CE422B?style=flat-square&logo=rust&logoColor=white)](https://www.rust-lang.org/)
+[![AMD](https://img.shields.io/badge/Tested-RX%209070%20XT-ED1C24?style=flat-square&logo=amd&logoColor=white)](#reference-system)
+[![License](https://img.shields.io/badge/License-GPL--3.0--or--later-238636?style=flat-square)](LICENSE)
+[![Status](https://img.shields.io/badge/Status-Experimental-D29922?style=flat-square)](#project-status)
 
-### Keyboard and mouse
+[Performance](#performance) · [Build](#build-and-setup) · [Known issues](#known-issues) · [Roadmap](#roadmap) · [Credits](#credits)
 
-On by default (`VICTORY_KBM_PC=0`: the old controller-style keys). The mouse
-looks around as soon as the game window has the focus; Esc, P or F2 let it go,
-a click in the window takes it again (`VICTORY_MOUSE_SENS`,
-`VICTORY_MOUSE_INVERT_Y=1`, `VICTORY_MOUSE_AUTO=0` for F2 / `~` only).
+</div>
 
-The pad cannot tell walking from driving, so the driving keys are a mode:
-**F** (enter / leave a vehicle) turns them on and off. **E** sends the same
-button (Y) to interact without turning them over, and **F5** turns them over by
-hand if they are out of step.
+> [!IMPORTANT]
+> Research preview, not a native PC port or a production-ready release. This project is intended to distribute independently developed, appropriately licensed compatibility-layer source only. It does not supply commercial title files, proprietary assets, keys or third-party runtime binaries. Use only software and test content you are authorized to use. No affiliation with any game developer, console manufacturer or publisher is implied.
 
-| Key | On foot | Driving keys (after F) |
-|---|---|---|
-| W / S | move | throttle (RT) / brake, reverse (LT), and the stick |
-| A / D | move | steer |
-| Numpad 8 2 / 4 6 | — | pitch / roll (left stick: aircraft) |
-| Space | jump, climb (X) | handbrake (RB) |
-| Mouse | look | look |
-| Left / right button | attack (RT) / aim (LT) | same |
-| F / E | enter, leave vehicle (Y, turns the mode over) / interact (Y) | same |
-| Shift | sprint (A) | |
-| R | reload, melee (B) | |
-| Q / Tab | cover (RB) / weapon wheel (LB) | |
-| Ctrl / C, middle button | crouch (L3) / look behind (R3) | |
-| Arrows / G / M / Z | D-pad / D-pad left / phone / D-pad down | |
-| V / Esc, P / Enter, Backspace | camera / pause / confirm, back (menus) | |
+## Overview
 
-**This repository contains no game files, code or assets.** You need your own
-copy of the game. It is not affiliated with or endorsed by the game's developer
-or publisher.
+VulkanRelay builds on [FiveNine/victory-proton](https://github.com/FiveNine/victory-proton) and the wider VIctory project. The focus is reducing CPU-side rendering and memory-management overhead in the Wine/Proton environment, with particular attention to AMD RDNA 4 graphics hardware.
 
-## Where it stands (2026-11-26)
+The goal is sustained **30+ rendered FPS** in demanding scenes, without intentionally omitting required rendering work to increase frame rate. That goal has not yet been achieved.
 
-Tested on one machine: Arch Linux, KDE Plasma (Wayland), Ryzen 9 9950X3D,
-30 GB RAM, Radeon RX 9070 XT (RADV, Mesa 26.3), GE-Proton10-34, 4K output,
-the Series X profile.
+## Performance
 
-| | Ray tracing off | Ray tracing on |
-|---|---|---|
-| Prologue, first scene (prison) | ~27 fps | ~17-20 fps |
-| Open world, first boat ride | | ~20-25 fps |
-| First in-world cinematic | ~21 fps | ~13 fps |
+| Development stage | Observed FPS |
+| :--- | ---: |
+| Initial Linux setup | ~9 |
+| Patched Wine and subsequent tuning | ~16–21 |
+| Guard/journal and refresh optimization build | ~21–22 |
+| Latest protection-batching build | Pending gameplay validation |
 
-At the start of the day ray tracing ran at 2-3 fps in the world and ~5 in the
-cinematic, and streaming stalled the cinematic at 2-8 fps even without it.
-With ray tracing off some ~340 draws a frame that need it are left out, so
-ray tracing on is the complete picture.
+The initial and most recent observed runs differ in scene, cache state and configuration. The latest reported gameplay rate is approximately 2.4× the initial rate, but this is **not a controlled benchmark** or a guaranteed improvement for other machines. The tested configuration used 1920×1080 output with 0.75 internal render scale in the later runs. No claim of stable open-world 30 FPS is made.
 
-What changed:
+## Project status
 
-- **Streaming:** Wine's server kept a process's memory views in a list that
-  every map walked under Wine's memory lock; the title has tens of thousands
-  of streamed 64 KiB views. [A wineserver patch](linux/wineserver-views-rbtree.patch)
-  (as upstream Wine `3217449b1f`, in no Proton release yet): a page map
-  294 -> 13 us, the cinematic 2-8 -> 15-28 fps. The runtime also records its
-  own placeholder reservations (`473d815`): Wine has no
-  `NtQueryVirtualMemory` class 7, and the failing test cost 10,000 queries a
-  frame under the same lock.
-- **Ray tracing**, where the console's hardware node test is emulated in
-  shaders:
-  - `5e013ab`: a node is read in four 16-byte loads instead of 28 single
-    dwords (vkd3d-proton only vectorizes a raw load whose offset is visibly
-    `(x << 4) + 16k`).
-  - `8eaee79`, `91184ce`: a node, and each access to title memory by address,
-    runs once per copy the wave's lanes name, with that copy's view the
-    wave's. Given per lane, RADV put every load in a loop of its own around a
-    descriptor read, one after another.
-  - `2baa1dd`, `f81abde`: walks through ray-tracing structures stop after
-    1,024 steps (rays sent into broken structures walked 4,096 and held their
-    waves) and end with what they found instead of leaving the program
-    without writing their pixel.
-- `6eb38e3`: programs that trace rays store a NaN as 0 (black blocks spread
-  over reflections on windows, framed pictures and floors).
-- Ray-traced light (2026-11-27): rooms were near black with ray tracing on
-  and their light pulsed from frame to frame. The structure builder found
-  200-700 pages of title memory a frame without a copy (read as zeros,
-  stores dropped) once a cap of 2,048 pages was spent:
-  - `c831644`: the builder compacts a structure by copying it; only 4 MiB
-    were readied at the copy, so structures over 4 MiB (17 of 937, up to
-    48 MiB) were cut off. Now readied whole from the size the title asked
-    for; a dropped store gets its page. The interrogation room went from
-    near black to lit.
-  - `edf7e74`: pages that keep faulting (3 frames) are taken past the cap,
-    up to 1 GiB (`VICTORY_FAULT_PERSIST`). 300 s with ray tracing at 1080p:
-    22.3 fps, no device loss.
-  - Fault diagnostics: what found a page (load or store, ray program or
-    builder), `VICTORY_FAULT_LIST`, `VICTORY_WINDOW_LIST`.
-- Merged avatarmanz's main again (the interrogation room now lit as by
-  day) and kroeeee-eeee's Linux fork (renderer port 1 under Wine, loops
-  dxil-spirv can take, far fewer `VirtualQuery`, `VICTORY_COPY_COMPARE`, a
-  huge-page helper in `linux/thp/`). Measured here with ray tracing, 240 s:
-  port 1 without huge pages 18.4 fps against 22.6, the other ports and
-  `VICTORY_COPY_COMPARE=1` no change; all off by default. `VICTORY_PROFILE`
-  (CPU stacks) works under Wine (upstream PR #343); `VICTORY_KBM_GTA=1`
-  maps keyboard and mouse as GTA V on PC (PR #295).
-- An old `d3dcompiler_47.dll` (6.3.9600, Windows 8.1) gives a black world:
-  the run script refuses it, the log says so loudly (`3de0fac`, issue #1).
-- Output 1080p rendered at 1080p by default in the run script
-  (`VICTORY_OUTPUT`, `VICTORY_RENDER_SCALE`): 22.5 fps against 20.0 at 4K,
-  heavy scenes 22.2 against 14.6.
-- Merged avatarmanz's main again and, from [Belobug's AMD fork](https://github.com/Belobug/VIctory-Belobug-AMD)
-  (an RX 9070 XT build like this one): streamed textures capped only when VRAM
-  is over 92 % full, a pooled indirect buffer, descriptor slots given back
-  sooner (scenes of 10,000+ draws), the texture upload fix for flicker, its HUD.
-- `1390a72`: 16-bit data of integer views in descriptor tables keeps its bits.
-- Diagnostics: `VICTORY_GPU_PROFILE=1` (GPU time by pipeline),
-  `VICTORY_LOCK_PROBE=1`, `VICTORY_RT_SKIP=1`.
+| Component | Status |
+| :--- | :--- |
+| Wine memory-view tree patch (upstream) | Used in the reference runtime |
+| vkd3d-proton master (3.2.0 development build) | Used in the reference runtime |
+| Shared memory guards / sharded journal | Existing experimental paths enabled |
+| Parallel refresh planning | Existing experimental path enabled |
+| Refresh-accounting allocation | Removed in local source |
+| Guarded memory protection batching | Local logic tests passed; gameplay validation pending |
+| Dependency-range scanning | Optimized; experimental gate remains disabled |
+| Keyboard / mouse input | Controller translation only; IJKL camera fallback removed |
+| Native relative mouse camera | Not implemented |
+| Complete rendering correctness | Not verified |
 
-Known wrong: NPCs' mouths do not move when they talk; the splash video
-judders; clear plastic and eyes sparkle (forward-lit "Eight" shaders, with
-or without ray tracing); some rooms are still darker in some shots. Memory
-is tight: a run reaches ~15 GB of VRAM and 11-13 GB of the PC's memory
-shared with the card (copies of title memory outside buffers alone are
-5-8 GB); with swap on it holds, without it the PC's memory runs out. The CPU side of the memory emulation (~30 ms preparing,
-~24 ms copying back a frame) limits both modes now.
+## Reference system
 
-## How to run it
+| Component | Tested configuration |
+| :--- | :--- |
+| Operating system | Linux Mint 22.3 (Ubuntu 24.04 base) |
+| CPU | AMD Ryzen 7 9800X3D, 8 cores / 16 threads |
+| GPU | AMD Radeon RX 9070 XT, 16 GB VRAM (RDNA 4) |
+| System memory | 93 GiB usable |
+| Graphics driver | Mesa RADV 26.2.3 |
+| Kernel | 7.2.6-070206-generic |
+| Compatibility runtime | GE-Proton10-34 with patched wineserver |
+| Graphics translation | vkd3d-proton master, 3.2.0 development build |
+| Display configuration | 1920×1080 output; later runs at 0.75 render scale |
 
-See [linux/README.md](linux/README.md): what to build and install
-(this code built for Windows with `cargo xwin`, GE-Proton with the wineserver
-patch, vkd3d-proton from master, Microsoft's `d3dcompiler_47.dll`), and
-[linux/run-victory.sh](linux/run-victory.sh), which sets up the rest.
-Ray tracing: `VICTORY_BVH_BUILDER=1 ./run-victory.sh`.
+These are the reference test specifications, **not minimum requirements**. Other AMD, NVIDIA and Intel GPUs, operating systems and memory configurations have not been validated by this fork.
+
+## Build and setup
+
+### 1. Obtain the source
+
+Use the repository's **Code** button to clone the source. Install Rust and the `cargo-xwin` cross-compilation tooling according to their official documentation. The current development build is a Windows-targeted executable running under Wine, not a native Linux binary.
+
+From the cloned source directory:
+
+```bash
+cargo xwin build --locked --target x86_64-pc-windows-msvc \
+  --profile diag -p victory --features diagnostics --bins
+```
+
+### 2. Prepare the compatibility runtime
+
+Refer to the [upstream Linux setup guide](https://github.com/FiveNine/victory-proton/blob/main/linux/README.md) and the corresponding `linux/` documentation in this checkout for the runtime layout and prerequisites.
+
+The reference machine uses a separately configured GE-Proton10-34 installation with the upstream memory-view tree patch, a locally built vkd3d-proton runtime, and a legitimately obtained compatible Microsoft shader compiler. Obtain third-party components through their authorized distribution channels. Keep runtime directories, user data and caches outside the source repository.
+
+### 3. Run and validate
+
+For a supported, authorized local test environment, use the documented upstream Linux launcher after completing its prerequisites. The maintainer's existing isolated runtime is started with `~/Victory-Runtime/START-VICTORY.sh`; this is a **local path**, not an installer or a file supplied by a clean clone. Its custom launcher and exact runtime dependency revisions must be reviewed and documented before a portable setup is released.
+
+The reference configuration enables the existing `VICTORY_PORT_GUARD`, `VICTORY_PORT_GUARD_PLAN`, `VICTORY_PORT_JOURNAL` and `VICTORY_LIGHT_REFRESH` paths. `CARD_STEPS_GATE` is deliberately left disabled because of a known synchronization race. Do not treat experimental settings as universally safe.
+
+A clean-machine installation has not yet been verified. Build success alone does not establish runtime stability.
+
+## Known issues
+
+- CPU-side submission and memory-protection overhead still constrain frame rate.
+- Some rendering passes or geometry can be incorrect or unavailable.
+- Mouse look still uses analog-stick translation; native PC-style camera movement is unresolved.
+- Asset streaming and shader compilation may cause stutter.
+- No reliable minimum hardware requirements, compatibility matrix or stable release are available yet.
+
+## Roadmap
+
+- [x] Establish a functioning Linux development runtime
+- [x] Enable and test existing memory guard/journal optimization paths
+- [x] Remove unnecessary refresh-accounting allocation
+- [x] Implement guarded protection batching with local logic tests
+- [ ] Validate the latest build in representative gameplay
+- [ ] Reduce CPU submission overhead while preserving synchronization
+- [ ] Validate visual correctness and improve frame pacing
+- [ ] Investigate supported native relative mouse input
+- [ ] Produce reproducible, source-only setup documentation
+- [ ] Reach and validate sustained 30+ rendered FPS
+
+## Reporting issues
+
+Include the exact source revision, CPU, GPU, RAM, Linux distribution, kernel, Mesa/driver version, Wine and vkd3d versions, render configuration, reproduction steps and relevant diagnostic excerpts. Compare the same scenes and cache conditions where possible. Remove personal paths, credentials, proprietary content and other sensitive information before sharing logs.
+
+## Credits
+
+- VIctory and its contributors (see the immediate upstream for original project links)
+- [FiveNine/victory-proton](https://github.com/FiveNine/victory-proton), the immediate upstream
+- [avatarmanz/VIctory-7900XTX](https://github.com/avatarmanz/VIctory-7900XTX) and all credited upstream contributors
+- [Wine](https://www.winehq.org/), [GE-Proton](https://github.com/GloriousEggroll/proton-ge-custom), [vkd3d-proton](https://github.com/HansKristian-Work/vkd3d-proton) and [Mesa](https://www.mesa3d.org/) developers
+
+Preserve the original upstream copyright and attribution notices. Upstream work is not claimed as original to this fork.
 
 ## License
 
-GPL-3.0-or-later, as VIctory ([LICENSE](LICENSE)).
+GPL-3.0-or-later, subject to the original [LICENSE](LICENSE) and applicable third-party notices. Modified source is provided under the applicable upstream license. Third-party dependencies retain their own licenses.

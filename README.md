@@ -10,7 +10,7 @@
 [![License](https://img.shields.io/badge/License-GPL--3.0--or--later-238636?style=flat-square)](LICENSE)
 [![Status](https://img.shields.io/badge/Status-Experimental-D29922?style=flat-square)](#project-status)
 
-[Performance](#performance) · [Build](#build-and-setup) · [Known issues](#known-issues) · [Roadmap](#roadmap) · [Credits](#credits)
+[Performance](#performance) · [Build](#build-and-setup) · [Controls](#camera-controls) · [Known issues](#known-issues) · [Roadmap](#roadmap) · [Credits](#credits)
 
 </div>
 
@@ -45,7 +45,7 @@ The initial and most recent observed runs differ in scene, cache state and confi
 | Refresh-accounting allocation | Removed in local source |
 | Guarded memory protection batching | Local logic tests passed; gameplay validation pending |
 | Dependency-range scanning | Optimized; experimental gate remains disabled |
-| Keyboard / mouse input | Controller translation; IJKL camera controls restored |
+| Keyboard / mouse input | IJKL camera controls restored; experimental mouse look retained |
 | Native relative mouse camera | Not implemented |
 | Complete rendering correctness | Not verified |
 
@@ -69,7 +69,14 @@ These are the reference test specifications, **not minimum requirements**. Other
 
 ### 1. Obtain the source
 
-Use the repository's **Code** button to clone the source. Install Rust and the `cargo-xwin` cross-compilation tooling according to their official documentation. The current development build is a Windows-targeted executable running under Wine, not a native Linux binary.
+Clone the alpha branch:
+
+```bash
+git clone --branch vulkanrelay-alpha https://github.com/ZFG222/VulkanRelay.git
+cd VulkanRelay
+```
+
+Install Rust and the `cargo-xwin` cross-compilation tooling according to their official documentation. The current development build is a Windows-targeted executable running under Wine, not a native Linux binary.
 
 From the cloned source directory:
 
@@ -88,25 +95,24 @@ The reference machine uses a separately configured GE-Proton10-34 installation w
 
 For a supported, authorized local test environment, use the documented upstream Linux launcher after completing its prerequisites. The maintainer's existing isolated runtime is started with `~/Victory-Runtime/START-VICTORY.sh`; this is a **local path**, not an installer or a file supplied by a clean clone. Its custom launcher and exact runtime dependency revisions must be reviewed and documented before a portable setup is released.
 
-The reference configuration enables the existing `VICTORY_PORT_GUARD`, `VICTORY_PORT_GUARD_PLAN`, `VICTORY_PORT_JOURNAL` and `VICTORY_LIGHT_REFRESH` paths. `CARD_STEPS_GATE` is deliberately left disabled because of a known synchronization race. Do not treat experimental settings as universally safe.
+The repository includes `linux/vulkanrelay-env.sh`, an optional environment preset (not an installer). Source it before starting the configured upstream launcher. The reference configuration enables the existing `VICTORY_PORT_GUARD`, `VICTORY_PORT_GUARD_PLAN`, `VICTORY_PORT_JOURNAL` and `VICTORY_LIGHT_REFRESH` paths. `CARD_STEPS_GATE` is deliberately left disabled because of a known synchronization race. Do not treat experimental settings as universally safe.
 
 A clean-machine installation has not yet been verified. Build success alone does not establish runtime stability.
 
 ## Camera controls
 
+Keyboard camera controls are restored in the latest input hotfix. The original mouse behavior is retained, including its 45 ms smoothing. Mouse look remains controller-stick emulation, not native PC mouse input.
+
 | Input | Action |
 | :--- | :--- |
-| I | Look up |
-| K | Look down |
-| J | Look left |
-| L | Look right |
-| Mouse movement | Experimental mouse look |
-| F2 | Toggle mouse capture |
+| `I` | Look up |
+| `J` | Look left |
+| `K` | Look down |
+| `L` | Look right |
+| Mouse movement | Experimental camera look |
+| `F2` | Toggle mouse capture |
 
-Keyboard camera controls have been restored while native
-PC-style mouse input remains under investigation.
-
-All renderer and memory-management optimizations remain intact.
+The renderer, guard/journal and memory-protection changes are retained. The restored input build has not been independently gameplay-validated in this documentation.
 
 ## Known issues
 
@@ -125,6 +131,7 @@ All renderer and memory-management optimizations remain intact.
 - [ ] Validate the latest build in representative gameplay
 - [ ] Reduce CPU submission overhead while preserving synchronization
 - [ ] Validate visual correctness and improve frame pacing
+- [x] Restore original IJKL camera bindings
 - [ ] Investigate supported native relative mouse input
 - [ ] Produce reproducible, source-only setup documentation
 - [ ] Reach and validate sustained 30+ rendered FPS

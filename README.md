@@ -45,7 +45,7 @@ The initial and most recent observed runs differ in scene, cache state and confi
 | Refresh-accounting allocation | Removed in local source |
 | Guarded memory protection batching | Local logic tests passed; gameplay validation pending |
 | Dependency-range scanning | Optimized; experimental gate remains disabled |
-| Keyboard / mouse input | Controller translation only; IJKL camera fallback removed |
+| Keyboard / mouse input | Controller translation; IJKL camera controls restored |
 | Native relative mouse camera | Not implemented |
 | Complete rendering correctness | Not verified |
 
@@ -91,6 +91,22 @@ For a supported, authorized local test environment, use the documented upstream 
 The reference configuration enables the existing `VICTORY_PORT_GUARD`, `VICTORY_PORT_GUARD_PLAN`, `VICTORY_PORT_JOURNAL` and `VICTORY_LIGHT_REFRESH` paths. `CARD_STEPS_GATE` is deliberately left disabled because of a known synchronization race. Do not treat experimental settings as universally safe.
 
 A clean-machine installation has not yet been verified. Build success alone does not establish runtime stability.
+
+## Camera controls
+
+| Input | Action |
+| :--- | :--- |
+| I | Look up |
+| K | Look down |
+| J | Look left |
+| L | Look right |
+| Mouse movement | Experimental mouse look |
+| F2 | Toggle mouse capture |
+
+Keyboard camera controls have been restored while native
+PC-style mouse input remains under investigation.
+
+All renderer and memory-management optimizations remain intact.
 
 ## Known issues
 
